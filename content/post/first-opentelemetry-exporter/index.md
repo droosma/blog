@@ -114,6 +114,51 @@ With this file in place, all that is left is to run the following command and ta
 
 ## Debugging the exporter
 
+Now the whole purpose of building your own version of the collector is to be able to debug your exporter. Now that we have a something to debug, let's see how we can do that.
+
+The first thing I changed was to change `otelcol-builder.yaml` by including `debug_compilation: true` to the `dist` section. This will include the debug symbols in the binary, which will allow us to debug the exporter.
+
+```yaml
+dist:
+  ... same as before
+  debug_compilation: true
+```
+
+After some searching I found that you can debug your go application by using the [delve](https://github.com/go-delve/delve) as I have found a lot of resources on how to debug go applications using delve, I decided to go with this approach.
+To be able to use delve we will need to install it in our container, we can do this by adding the following line to the `postCreateCommand.sh` file.
+
+```bash
+go install github.com/go-delve/delve/cmd/dlv@latest
+```
+
+Now after rebuilding the container, we can start the custom collector in debug mode by running the following command.
+
+```bash
+dlv --listen=:2345 --headless=true --api-version=2 --accept-multiclient --log exec /tmp/dist/otelcol-custom -- --config=config.yaml
+```
+
+Next we will need to create a `launch.json` file in the `.vscode` folder. This file will tell Visual Studio Code how to attach to `delve` and debug the exporter.
+
+```json
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Connect to server",
+            "type": "go",
+            "request": "attach",
+            "mode": "remote",
+            "port": 2345,
+            "host": "127.0.0.1",
+            "apiVersion": 2,
+            "showLog": true
+        }
+    ]
+}
+```
+
+Now all that's left is to go to the `Run and Debug` tab in Visual Studio Code and select `Connect to server` from the dropdown and click the play button. This will attach Visual Studio Code to the custom collector and you can now set breakpoints in your exporter and debug it.
+
 [^1]: changing the `output_path`
 
     As I was annoyed that the `output_path` pointed to a location inside of the container, I tried to change it to a location on my local machine by changing it to `/workspaces/opentelemetry-embedding-exporter/otelcol-custom` but this did not work. Executing the build command resulted in the following error.
