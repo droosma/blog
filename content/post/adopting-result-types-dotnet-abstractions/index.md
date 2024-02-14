@@ -13,30 +13,37 @@ tags:
     - Programming construct
 ---
 
-When working on software projects destined for production, I often revisit strategies that have proven successful in the past. Among these, the Ports and Adapters pattern, also known as [Hexagonal architecture](https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)), stands out. In acknowledging the unpredictable nature of system evolution, I try to limit the blast radius of system changes by envisioning each port as an API gateway to a ["black-box"](https://en.wikipedia.org/wiki/Black_box) system. With this mindset, another awareness comes to the forefront—[Fallacies of Distributed Computing](https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing), particularly the first: _The network is reliable._ By combining these concepts, I aim to alert the consuming code to the possibility of failure without revealing too much implementation detail. This post will outline my journey through the various solutions I've implemented to address this architectural challenge.
+When working on software projects destined for production, I often revisit strategies that have proven successful in the past. Among these, the Ports and Adapters pattern, also known as [Hexagonal architecture](https://en.wikipedia.org/wiki/Hexagonal_architecture_(software)), stands out. In acknowledging the unpredictable nature of system evolution, I try to limit the blast radius of system changes by envisioning each port as an ["black-box"](https://en.wikipedia.org/wiki/Black_box) system. With this mindset, another awareness comes to the forefront—[Fallacies of Distributed Computing](https://en.wikipedia.org/wiki/Fallacies_of_distributed_computing), particularly the first: _The network is reliable._ By combining these concepts, I strive to find a balance between communicating intent and revealing implementation detail. This post will outline my journey through the various solutions I've implemented to address this challenge.
 
 ## The problem
 
-Let's start with a simple port example. We have a port called `Users` that allows us to retrieve a user by a `UserId`. The interface would look something like this:
+Find a clean example that illustrates the complexity of the problem without touching other practices is a bit of a challenge, so I'll ask you to bear with me for a bit.
+
+We have a port called `Users` that takes a user and persists it. The interface looks something like this:
+
+```csharp
+public interface Payments
+{
+    Task Process(Request request);
+}
+```
+
+Now let's look at this port as a consumer, a few failure scenarios can be imagined a few questions pop up. If I give it a `UserId` I will receive a `User`, but what happens when I give it a `UserId` that does not exist? A bigger leap would be, assuming these users are retrieved from somewhere, what happens when that somewhere is not there to  retrieve the user?
+
+## Possible solutions
+
+### Null based flow control
+
+With the release of .net8 [nullable value types](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/builtin-types/nullable-value-types) where introduced allowing us to indicate the possibility of null as a value for our object by suffixing the type with '?', you could always return null, but with this syntax you can have your compiler help you and by reading you can identify the need to deal with null, where otherwise it might slip your mind. So how would the example look using that syntax?
 
 ```csharp
 public interface Users
 {
-    User By(UserId id);
+    User? By(UserId id);
 }
 ```
 
-The goal we set for ourselves is to convey to the consumer as much information as possible, without leaking implementation details. Looking at this port a consumer can make a few assumptions, if I give it a `UserId` I will receive a `User`, but what happens when I give it a `UserId` that does not exist? Or what happens when "the network is not reliable"? Constraining myself to only reading this interface, and treating it as a black-box, The consumer of this interface has no way of knowing what can or will happen.
-
-The first thing we can do is make the interface a bit more explicit, and add a `Try` method to the interface. This would look something like this:
-
-```csharp
-public interface Users
-{
-    User By(UserId id);
-    User? TryBy(UserId id);
-}
-```
+Now reading this as a consumer, I can see, and the compiler will tell mee, that I might not get a user back. But what happens when the network is not reliable?
 
 This addresses the: "but what happens when I give it a `UserId` that does not exist?" question, at the cost of making the interface a bit more complex, and assuming that the consumer uses the correct method, in the correct context. But it does not address the: "what happens when the network is not reliable?" question.
 
