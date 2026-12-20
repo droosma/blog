@@ -1,5 +1,5 @@
 ---
-title: My first OpenTelemetry exporter in Go
+title: My first OpenTelemetry exporter
 description: Understanding how the OpenTelemetry collector works by creating my first exporter
 slug: first-opentelemetry-exporter
 date: 2023-07-26 00:00:00+0000
@@ -65,7 +65,6 @@ As I'm using a `devcontainer` to work on this project, there is an issue with th
 
 I chose to store the file as `otelcol-builder.yaml` and placed it in the root of my repository, you can now build the custom collector by running the following command.
 
-
 ```bash
 builder --config=otelcol-builder.yaml
 ```
@@ -111,6 +110,144 @@ With this file in place, all that is left is to run the following command and ta
 ```
 
 ## Scaffolding the exporter
+
+As not to make this blog post longer than it already is, I'm going create a exporter that will actually not do anything. I will leave it up to you to implement the functionality you want your exporter to have.
+As even an empty exporter requires a number of files, I started with creating a folder `emptyexporter`
+
+### go.mod
+
+A `go.mod` file is used to define the module, it's dependencies and the go version to use. To created a `go.mod` file you can execute the following command.
+
+```bash
+go mod init github.com/droosma/empty-exporter
+```
+
+As our module does not have any dependencies yet, the `go.mod` file will look something like this.
+
+```go
+module github.com/droosma/empty-exporter
+
+go 1.20
+```
+
+As go module names need to be globally unique, the convention that is used that mirrors a URL-like path. As you can see I have chosen to mirror my GitHub repository path.
+
+### exporter.go
+
+Next we are going to create the code that actually receives the telemetry data. I chose to create a file called `exporter.go` in the `emptyexporter` folder.
+
+```go
+package emptyexporter
+
+import ( 
+  "context"
+
+  "go.opentelemetry.io/collector/pdata/plog"
+  "go.opentelemetry.io/collector/pdata/pmetric"
+  "go.opentelemetry.io/collector/pdata/ptrace"
+)
+
+type emptyexporter struct {
+}
+
+func NewEmptyexporter() *emptyexporter {
+  return &emptyexporter{}
+}
+
+func (s *emptyexporter) pushLogs(_ context.Context, ld plog.Logs) error {
+
+  return nil
+}
+
+func (s *emptyexporter) pushMetrics(ctx context.Context, md pmetric.Metrics) error {
+
+  return nil
+}
+
+func (s *emptyexporter) pushTraces(_ context.Context, td ptrace.Traces) error {
+
+  return nil
+}
+```
+
+The first thing you will notice is that the file starts with `package emptyexporter`. This is the name of the package that will be created when we build the exporter. As you can see I have chosen to use the same name as the folder that contains the file. This is not required, but it is a convention that is used in the Go community.
+
+Next we import the packages that we will need to be able to receive the telemetry data. As you can see I have imported the `plog`, `pmetric` and `ptrace` packages. These packages are part of the OpenTelemetry Collector and are used to represent the telemetry data.
+
+Next we define the `emptyexporter` struct. This struct will hold the state of the exporter. As we are not going to do anything with the telemetry data, we don't need to store any state. But we can use this struct as a coat hanger to hang our functions off, like the `pushLogs`, `pushMetrics` and `pushTraces` functions. These functions will be called by the OpenTelemetry Collector when it has received telemetry data. As we are not going to do anything with the telemetry data, we just return `nil`.
+
+We also define the `NewEmptyexporter` function. This function will be called by the OpenTelemetry Collector when it starts up. It will create a new instance of the `emptyexporter` struct and return it. the `New` part of this name is a convention that is used in the Go community to signal that this function is a factory function and will create a new instance of the struct.
+
+### factory.go
+
+Next we will create the `factory.go` file. This file will contain the code that will be called by the OpenTelemetry Collector to create the exporter. I have tried to remove any unnecessary code from this file, but it is still a bit of a mouth full.
+
+```go
+package emptyexporter
+
+import (
+  "context"
+
+  "go.opentelemetry.io/collector/component"
+  "go.opentelemetry.io/collector/exporter"
+  "go.opentelemetry.io/collector/exporter/exporterhelper"
+)
+
+const (
+  typeStr = "emptyexporter"
+)
+
+func NewFactory() exporter.Factory {
+  return exporter.NewFactory(
+    typeStr,
+    createDefaultConfig,
+    exporter.WithTraces(createTracesExporter, component.StabilityLevelDevelopment),
+    exporter.WithMetrics(createMetricsExporter, component.StabilityLevelDevelopment),
+    exporter.WithLogs(createLogsExporter, component.StabilityLevelDevelopment),
+  )
+}
+
+func createTracesExporter(
+  ctx context.Context,
+  set exporter.CreateSettings,
+  config component.Config) (exporter.Traces, error) {
+ 
+  cfg := config.(*Config)
+  s := NewEmptyexporter()
+  return exporterhelper.NewTracesExporter(ctx, set, cfg, s.pushTraces)
+}
+
+func createMetricsExporter(
+  ctx context.Context,
+  set exporter.CreateSettings,
+  config component.Config) (exporter.Metrics, error) {
+ 
+  cfg := config.(*Config)
+  s := NewEmptyexporter()
+  return exporterhelper.NewMetricsExporter(ctx, set, cfg, s.pushMetrics)
+}
+
+func createLogsExporter(
+  ctx context.Context,
+  set exporter.CreateSettings,
+  config component.Config) (exporter.LogExporter, error) {
+ 
+  cfg := config.(*Config)
+  s := NewEmptyexporter()
+  return exporterhelper.NewLogsExporter(ctx, set, cfg, s.pushLogs)
+}
+
+type Config struct {
+}
+
+func createDefaultConfig() component.Config {
+  return &Config{}
+}
+```
+
+
+
+
 
 ## Debugging the exporter
 
